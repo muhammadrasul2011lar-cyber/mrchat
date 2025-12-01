@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<title>MR Chat</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #e5ddd5;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  margin: 0;
+}
+#chat-container {
+  background: #f0f2f5;
+  width: 100%;
+  max-width: 600px;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+#chat {
+  padding: 15px;
+  height: 400px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: #e5ddd5;
+}
+.date-divider {
+  text-align: center;
+  margin: 10px 0;
+  font-size: 12px;
+  color: #555;
+}
+.date-divider hr {
+  border: none;
+  border-top: 1px solid #ccc;
+  margin: 5px 0;
+}
+.message {
+  padding: 10px 15px;
+  border-radius: 15px;
+  margin: 5px 0;
+  max-width: 75%;
+  word-wrap: break-word;
+  line-height: 1.4;
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transform: translateY(20px);
+  animation: slideFade 0.3s forwards;
+  position: relative;
+}
+.message .from-name {
+  font-size: 12px;
+  color: #555;
+  margin-bottom: 3px;
+}
+.message span.time {
+  font-size: 10px;
+  color: #555;
+  align-self: flex-end;
+  margin-top: 5px;
+}
+.message.self { background: #dcf8c6; align-self: flex-start; }
+.message.other { background: #fff; align-self: flex-end; }
+
+#input-area {
+  display: flex;
+  flex-direction: row;
+  padding: 10px;
+  background: #f0f2f5;
+  align-items: center;
+  position: relative;
+}
+#floating-sup {
+  position: absolute;
+  left: 15px;
+  top: 14px;
+  font-size: 14px;
+  color: #555;
+  pointer-events: none;
+  transition: all 0.3s ease;
+  opacity: 0;
+  transform: translateY(10px);
+}
+#floating-sup.show {
+  top: -10px;
+  font-size: 12px;
+  opacity: 1;
+  transform: translateY(0);
+}
+#floating-sup b { font-weight: bold; }
+#message {
+  flex: 1;
+  padding: 14px 10px 10px 10px;
+  border-radius: 25px;
+  border: 1px solid #ccc;
+  font-size: 16px;
+  outline: none;
+  transition: opacity 0.3s;
+}
+#send-btn {
+  margin-left: 5px;
+  padding: 10px;
+  border: none;
+  background: #4caf50;
+  color: #fff;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#send-btn:hover { background: #45a049; }
+#send-btn svg { width: 20px; height: 20px; fill: #fff; }
+@keyframes slideFade { to { opacity: 1; transform: translateY(0); } }
+@media(max-width: 500px){
+  #input-area { flex-direction: row; }
+  #message { flex: 1; margin-right: 5px; }
+}
+</style>
+</head>
+<body>
+
+<div id="chat-container">
+  <div id="chat"></div>
+  <div id="input-area">
+    <div id="floating-sup"></div>
+    <input type="text" id="message" placeholder="Xabarni kiriting">
+    <button id="send-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button>
+  </div>
+</div>
+
+<script>
+const chatDiv = document.getElementById('chat');
+const input = document.getElementById('message');
+const supDiv = document.getElementById('floating-sup');
+
+let messages = JSON.parse(localStorage.getItem('chatMessages')) || [];
+let firstWord = '';
+let supActivated = false;
+
+// Time
+async function getRealTime() {
+  try {
+    const res = await fetch('http://worldtimeapi.org/api/timezone/Asia/Tashkent');
+    const data = await res.json();
+    return new Date(data.datetime);
+  } catch(e){ return new Date(); }
+}
+function formatDate(date){
+  const day = date.getDate();
+  const months = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+  return `${day}-${months[date.getMonth()]}`;
+}
+function formatTime(date){
+  let h=date.getHours(), m=date.getMinutes();
+  if(h<10) h='0'+h;
+  if(m<10) m='0'+m;
+  return `${h}:${m}`;
+}
+
+// Send message
+document.getElementById('send-btn').onclick = async ()=>{
+  let textVal = input.value.trim();
+  if(!textVal) return;
+
+  const words = textVal.split(' ');
+  firstWord = words[0];             // sup uchun ism
+  textVal = words.slice(1).join(' '); // xabar matni (birinchi so‘z chiqarib tashlandi)
+
+  supDiv.innerHTML = `Ismingiz: <b>${firstWord}</b>`;
+  supDiv.classList.add('show');
+  supActivated = true;
+
+  const now = await getRealTime();
+  const dateStr = formatDate(now);
+  const timeStr = formatTime(now);
+
+  const newMsg = {name:firstWord, text:textVal, date:dateStr, time:timeStr};
+  messages.push(newMsg);
+  localStorage.setItem('chatMessages', JSON.stringify(messages));
+
+  input.value=''; supDiv.innerHTML=''; supDiv.classList.remove('show'); supActivated=false; firstWord='';
+  renderMessages();
+}
+
+function renderMessages(){
+  chatDiv.innerHTML='';
+  let lastDate='';
+  messages.forEach(msg=>{
+    if(msg.date!==lastDate){
+      if(lastDate) chatDiv.appendChild(document.createElement('hr'));
+      const dateDiv=document.createElement('div');
+      dateDiv.classList.add('date-divider');
+      dateDiv.textContent=msg.date;
+      chatDiv.appendChild(dateDiv);
+      lastDate=msg.date;
+    }
+    const msgDiv=document.createElement('div');
+    msgDiv.classList.add('message','self');
+    msgDiv.innerHTML=`<div class="from-name">${msg.name}Dan kelgan xabar</div>
+      ${msg.text}
+      <span class="time">${msg.time}</span>`;
+    chatDiv.appendChild(msgDiv);
+  });
+  chatDiv.scrollTop = chatDiv.scrollHeight;
+}
+
+renderMessages();
+</script>
+
+</body>
+</html>
